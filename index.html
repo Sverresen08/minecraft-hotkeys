@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Minecraft Hotkeys</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <section id="setup-screen" class="screen setup-screen" aria-labelledby="setup-title">
+        <div class="setup-card">
+          <h1 id="setup-title">Minecraft Hotkeys</h1>
+          <p class="subtitle">Click a number, then press the key you want to assign. Caps Lock and Shift can be assigned.</p>
+          <div id="mapping-grid" class="mapping-grid"></div>
+          <p id="setup-error" class="message error" role="alert"></p>
+          <button id="start-button" class="primary-button" type="button">Start game</button>
+        </div>
+      </section>
+
+      <section id="game-screen" class="screen game-screen hidden" aria-labelledby="game-title">
+        <h1 id="game-title" class="game-title">Hit the assigned key</h1>
+        <div id="number-display" class="number-display" aria-live="assertive">-</div>
+        <p id="game-status" class="game-status">Press the matching key</p>
+      </section>
+
+      <button id="edit-button" class="edit-button" type="button" aria-label="Edit key assignments">
+        Edit keys
+      </button>
+    </main>
+
+    <script src="script.js"></script>
+  </body>
+</html>
