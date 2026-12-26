@@ -25,6 +25,7 @@ let acceptingInput = false;
 let activeAssignmentNumber = null;
 let transitionTimer = null;
 let gameStartTimer = null;
+let suppressButtonClick = null;
 
 function isKeyboardCode(code) {
   return (
@@ -32,6 +33,7 @@ function isKeyboardCode(code) {
     (code.startsWith("Key") ||
       code.startsWith("Digit") ||
       code.startsWith("Numpad") ||
+      code.startsWith("Mouse") ||
       [
         "CapsLock",
         "ShiftLeft",
@@ -59,10 +61,7 @@ function loadMappings() {
       saved &&
       numbers.every((number) => isKeyboardCode(saved[number]))
     ) {
-      const codes = numbers.map((number) => saved[number]);
-      if (new Set(codes).size === 9) {
-        return Object.fromEntries(numbers.map((number) => [number, saved[number]]));
-      }
+      return Object.fromEntries(numbers.map((number) => [number, saved[number]]));
     }
   } catch {
     // Ignore invalid saved settings and use the defaults.
@@ -86,6 +85,12 @@ function displayKey(code) {
     Backspace: "Backspace",
     Tab: "Tab",
     Escape: "Escape",
+    MouseLeft: "Mouse Left",
+    MouseMiddle: "Mouse Middle",
+    MouseRight: "Mouse Right",
+    MouseBack: "Mouse Back",
+    MouseForward: "Mouse Forward",
+    MouseExtra: "Mouse Extra",
   };
   if (labels[code]) return labels[code];
   if (code.startsWith("Key")) return code.slice(3);
@@ -111,6 +116,10 @@ function buildMappingInputs() {
     button.textContent = displayKey(mappings[number]);
     button.setAttribute("aria-label", `Change key assigned to ${number}. Current key: ${displayKey(mappings[number])}`);
     button.addEventListener("click", () => {
+      if (suppressButtonClick === button) {
+        suppressButtonClick = null;
+        return;
+      }
       activeAssignmentNumber = number;
       document.querySelectorAll(".key-button").forEach((keyButton) => {
         keyButton.classList.remove("assigning");
@@ -131,9 +140,16 @@ function validateMappings(candidate) {
     return "Assign a key to every number.";
   }
   if (new Set(values).size !== 9) {
-    return "Each assigned key must be unique.";
+    return "Each assigned key must be unique. The game cannot start.";
   }
   return "";
+}
+
+function updateStartAvailability() {
+  const error = validateMappings(mappings);
+  startButton.disabled = Boolean(error);
+  setupError.textContent = error;
+  return error;
 }
 
 function showSetup() {
@@ -145,6 +161,7 @@ function showSetup() {
   gameScreen.classList.remove("correct", "wrong");
   setupScreen.classList.remove("hidden");
   buildMappingInputs();
+  updateStartAvailability();
   document.querySelector("#key-1").focus();
 }
 
@@ -167,7 +184,7 @@ function nextNumber() {
 
   currentNumber = next;
   numberDisplay.textContent = String(next);
-  gameStatus.textContent = "Press the matching key";
+  gameStatus.textContent = "";
   acceptingInput = true;
 }
 
@@ -175,6 +192,7 @@ function startGame() {
   const error = validateMappings(mappings);
   if (error) {
     setupError.textContent = error;
+    startButton.disabled = true;
     return;
   }
 
@@ -189,39 +207,44 @@ function assignKey(event) {
     return false;
   }
   event.preventDefault();
-  if (!event.code || event.repeat) return true;
+  if (!event.code || event.repeat || event.code === "CapsLock") return true;
 
-  const number = activeAssignmentNumber;
-  const alreadyUsedBy = Object.entries(mappings).find(
-    ([mappedNumber, code]) => code === event.code && Number(mappedNumber) !== number,
-  );
-  if (alreadyUsedBy) {
-    setupError.textContent = `${displayKey(event.code)} is already assigned to ${alreadyUsedBy[0]}.`;
-    const button = document.querySelector(`#key-${number}`);
-    button.textContent = "Press key...";
-    return true;
+  return assignCode(event.code);
+}
+
+function assignCode(code) {
+  if (setupScreen.classList.contains("hidden") || activeAssignmentNumber === null) {
+    return false;
   }
 
-  mappings[number] = event.code;
+  const number = activeAssignmentNumber;
+  mappings[number] = code;
   const button = document.querySelector(`#key-${number}`);
-  button.textContent = displayKey(event.code);
+  button.textContent = displayKey(code);
   button.classList.remove("assigning");
   button.setAttribute(
     "aria-label",
-    `Change key assigned to ${number}. Current key: ${displayKey(event.code)}`,
+    `Change key assigned to ${number}. Current key: ${displayKey(code)}`,
   );
   activeAssignmentNumber = null;
-  setupError.textContent = "";
+  updateStartAvailability();
   return true;
 }
 
-function handleKeydown(event) {
-  if (assignKey(event)) return;
-  if (gameScreen.classList.contains("hidden") || !acceptingInput) return;
-  if (event.repeat) return;
+function mouseCode(button) {
+  return {
+    0: "MouseLeft",
+    1: "MouseMiddle",
+    2: "MouseRight",
+    3: "MouseBack",
+    4: "MouseForward",
+  }[button] || "MouseExtra";
+}
 
-  event.preventDefault();
-  if (mappings[currentNumber] === event.code) {
+function handleInputCode(code) {
+  if (gameScreen.classList.contains("hidden") || !acceptingInput) return;
+
+  if (mappings[currentNumber] === code) {
     acceptingInput = false;
     gameScreen.classList.add("correct");
     gameStatus.textContent = "Correct!";
@@ -234,13 +257,61 @@ function handleKeydown(event) {
     gameStatus.textContent = "Wrong key";
     window.setTimeout(() => {
       gameScreen.classList.remove("wrong");
-      gameStatus.textContent = "Press the matching key";
+      gameStatus.textContent = "";
     }, 180);
   }
+}
+
+function handleMouseDown(event) {
+  const code = mouseCode(event.button);
+  if (!setupScreen.classList.contains("hidden") && activeAssignmentNumber !== null) {
+    if (event.target.closest(".key-button") && code === "MouseLeft") {
+      suppressButtonClick = event.target.closest(".key-button");
+    }
+    assignCode(code);
+    return;
+  }
+
+  if (!gameScreen.classList.contains("hidden")) {
+    event.preventDefault();
+    handleInputCode(code);
+  }
+}
+
+function handleKeydown(event) {
+  if (event.code === "CapsLock") {
+    return;
+  }
+  if (assignKey(event)) return;
+  if (gameScreen.classList.contains("hidden") || !acceptingInput) return;
+  if (event.repeat) return;
+
+  event.preventDefault();
+  handleInputCode(event.code);
+}
+
+function handleKeyup(event) {
+  if (event.code !== "CapsLock") return;
+  event.preventDefault();
+
+  if (!setupScreen.classList.contains("hidden") && activeAssignmentNumber !== null) {
+    assignCode("CapsLock");
+    return;
+  }
+
+  handleInputCode("CapsLock");
 }
 
 startButton.addEventListener("click", startGame);
 editButton.addEventListener("click", showSetup);
 document.addEventListener("keydown", handleKeydown);
+document.addEventListener("keyup", handleKeyup);
+document.addEventListener("mousedown", handleMouseDown);
+document.addEventListener("contextmenu", (event) => {
+  if (!setupScreen.classList.contains("hidden") && activeAssignmentNumber !== null) {
+    event.preventDefault();
+  }
+});
 
 buildMappingInputs();
+updateStartAvailability();
